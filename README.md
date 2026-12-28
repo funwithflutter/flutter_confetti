@@ -30,11 +30,11 @@ In the `build` method return a `ConfettiWidget`. The only attribute that is requ
 Other attributes that can be set are:
 * `blastDirectionality` -> an enum value to state if the particles shoot in random directions or a specific direction. `BlastDirectionality.explosive` will shoot in random directions and don't require a `blastDirection` to be set. `BlastDirectionality.directional` requires a `blastDirection` to specify the direction of the confetti.
 * `blastDirection` -> a radial value to determine the direction of the particle emission. The default is set to `PI` (180 degrees). A value of `PI` will emit to the left of the canvas/screen.
-* `emissionFrequency` -> should be a value between 0 and 1. The higher the value the higher the likelihood that particles will be emitted on a single frame. Default is set to `0.02` (2% chance)
+* `emissionFrequency` -> should be a value between 0 and 1. The higher the value the higher the likelihood that particles will be emitted within a 60th of a second, whatever the frame rate. Default is set to `0.02` (2% chance)
 * `numberOfParticles` -> the number of particles to be emitted per emission. Default is set to `10`
 * `shouldLoop` -> determines if the emission will reset after the duration is completed, which will result in continues particles being emitted, and the animation looping
-* `maxBlastForce` -> will determine the maximum blast force applied to a particle within it's first 5 frames of life. The default `maxBlastForce` is set to `20`
-* `minBlastForce` -> will determine the minimum blast force applied to a particle within it's first 5 frames of life. The default `minBlastForce` is set to `5`
+* `maxBlastForce` -> will determine the maximum blast force applied to a particle within its first 5 frames of life at 60 fps, which is 1/12 s at any frame rate. The default `maxBlastForce` is set to `20`
+* `minBlastForce` -> will determine the minimum blast force applied to a particle within its first 5 frames of life at 60 fps, which is 1/12 s at any frame rate. The default `minBlastForce` is set to `5`
 * `displayTarget` -> if `true` a crosshair will be displayed to show the location of the particle emitter
 * `colors` -> a list of colors can be provided to manually set the confetti colors. If omitted then random colors will be used. A single color, for example `[Colors.blue]`, or multiple colors `[Colors.blue, Colors.red, Colors.green]` can be provided as an argument in the `ConfettiWidget
 * `strokeWidth` optionally set to give a stroke to the paint. Needs to be bigger than 0 to be vissible. Default 0.

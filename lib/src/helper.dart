@@ -3,9 +3,13 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
-final _rand = Random();
-
 abstract class Helper {
+  /// What every particle is made up with. Seeded in tests.
+  @visibleForTesting
+  static Random random = Random();
+
+  static Random get _rand => random;
+
   static double randomize(double min, double max) =>
       lerpDouble(min, max, _rand.nextDouble())!;
 

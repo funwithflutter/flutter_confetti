@@ -149,8 +149,21 @@ class ParticleSystem extends ChangeNotifier {
   /// {@macro particle_system_status}
   ParticleSystemStatus? get particleSystemStatus => _particleSystemStatus;
 
-  /// Update the particle system animation by moving it forward.
+  /// Update the particle system animation by moving it forward by [deltaTime]
+  /// seconds.
+  ///
+  /// In steps of [kMaxStep] at most, so it comes out the same however long
+  /// the frames are.
   void update(double deltaTime, {bool pauseEmission = false}) {
+    // A frame of a 60 Hz screen isn't exactly four steps long.
+    final steps = max(1, (deltaTime / kMaxStep - 0.1).ceil());
+    for (var i = 0; i < steps; i++) {
+      _step(deltaTime / steps, pauseEmission: pauseEmission);
+      if (_particleSystemStatus == ParticleSystemStatus.finished) return;
+    }
+  }
+
+  void _step(double deltaTime, {required bool pauseEmission}) {
     if (_particleSystemStatus != ParticleSystemStatus.finished) {
       _updateParticles(deltaTime);
     }
@@ -172,9 +185,10 @@ class ParticleSystem extends ChangeNotifier {
         return;
       }
 
-      // Determines whether to generate new particles based on the [frequency]
-      final chanceToGenerate = _rand.nextDouble();
-      if (chanceToGenerate < _frequency) {
+      // Determines whether to generate new particles based on the [frequency],
+      // which is the chance per 60th of a second.
+      final chance = 1 - pow(1 - _frequency, deltaTime * desiredSpeed);
+      if (_rand.nextDouble() < chance) {
         _addParticles(_particles, number: _numberOfParticles);
       }
     }
@@ -290,7 +304,6 @@ class Particle {
         _mass = Helper.randomize(1, 11),
         _particleDrag = particleDrag,
         _location = vmath.Vector2.zero(),
-        _acceleration = vmath.Vector2.zero(),
         _velocity =
             vmath.Vector2(Helper.randomize(-3, 3), Helper.randomize(-3, 3)),
         _pathShape = createParticlePath != null
@@ -313,7 +326,6 @@ class Particle {
 
   final vmath.Vector2 _location;
   final vmath.Vector2 _velocity;
-  final vmath.Vector2 _acceleration;
 
   final double _particleDrag;
   double _aX = 0;
@@ -334,6 +346,7 @@ class Particle {
 
   final bool _rotateZ;
 
+  /// In 60ths of a second.
   double _timeAlive = 0;
   vmath.Vector2 windforceUp = vmath.Vector2(0, -1);
 
@@ -364,7 +377,6 @@ class Particle {
     _startUpForce.setValues(f.x, f.y);
 
     _location.setValues(0, 0);
-    _acceleration.setValues(0, 0);
     _velocity.setValues(Helper.randomize(-3, 3), Helper.randomize(-3, 3));
 
     _aX = 0;
@@ -386,48 +398,46 @@ class Particle {
     _active = false;
   }
 
-  void applyForce(vmath.Vector2 force, double deltaTimeSpeed) {
-    final f = force.clone()..divide(vmath.Vector2.all(_mass));
-    _acceleration.add(f * deltaTimeSpeed);
-  }
+  /// Speeds the particle up by [force], applied for [deltaTimeSpeed] 60ths of
+  /// a second.
+  void applyForce(vmath.Vector2 force, double deltaTimeSpeed) =>
+      _velocity.addScaled(force, deltaTimeSpeed / _mass);
 
-  void drag(double deltaTimeSpeed) {
-    final speed = sqrt(pow(_velocity.x, 2) + pow(_velocity.y, 2));
-    final dragMagnitude = _particleDrag * speed * speed;
-    final drag = _velocity.clone()
-      ..multiply(vmath.Vector2.all(-1))
-      ..normalize()
-      ..multiply(vmath.Vector2.all(dragMagnitude));
-    applyForce(drag, deltaTimeSpeed);
-  }
+  /// Slows the particle down by a drag that grows with the square of its
+  /// speed, for [deltaTimeSpeed] 60ths of a second.
+  ///
+  /// By what is left of its speed after that long, rather than by the drag it
+  /// starts out with: that would be more than all of its speed for a light,
+  /// fast particle, and throw it back the other way, ever faster.
+  void drag(double deltaTimeSpeed) => _velocity.scale(
+      1 / (1 + _particleDrag / _mass * _velocity.length * deltaTimeSpeed));
+
+  /// How much of the next [deltaTimeSpeed] lies within the first [duration]
+  /// of the particle's life, all in 60ths of a second.
+  double _within(double duration, double deltaTimeSpeed) =>
+      min(deltaTimeSpeed, max(0, duration - _timeAlive));
 
   void update(double deltaTime) {
     final deltaTimeSpeed = deltaTime * desiredSpeed;
     drag(deltaTimeSpeed);
 
-    if (_timeAlive < 5) {
-      applyForce(_startUpForce, deltaTimeSpeed);
-    }
-    if (_timeAlive < 25) {
-      applyForce(windforceUp, deltaTimeSpeed);
-      _timeAlive += 1;
-    }
-
+    applyForce(_startUpForce, _within(5, deltaTimeSpeed));
+    applyForce(windforceUp, _within(25, deltaTimeSpeed));
     applyForce(gravityVector, deltaTimeSpeed);
+    _timeAlive += deltaTimeSpeed;
 
-    _velocity.add(_acceleration * deltaTimeSpeed);
-    _location.add(_velocity * deltaTimeSpeed);
-    _acceleration.setZero();
+    _location.addScaled(_velocity, deltaTimeSpeed);
 
-    _aVelocityX += _aAcceleration;
+    final aAcceleration = _aAcceleration * deltaTimeSpeed;
+    _aVelocityX += aAcceleration;
     _aX += _aVelocityX * deltaTimeSpeed;
 
-    _aVelocityY += _aAcceleration;
+    _aVelocityY += aAcceleration;
     _aY += _aVelocityY * deltaTimeSpeed;
 
     if (_rotateZ) {
+      _aVelocityZ += aAcceleration;
       _aZ += _aVelocityZ * deltaTimeSpeed;
-      _aVelocityZ += _aAcceleration;
     }
   }
 

@@ -4,6 +4,7 @@ import 'package:confetti/src/particle_stats.dart';
 import 'package:confetti/src/constants.dart';
 import 'package:confetti/src/particle.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'enums/blast_directionality.dart';
 import 'enums/confetti_controller_state.dart';
@@ -48,13 +49,13 @@ class ConfettiWidget extends StatefulWidget {
   final ConfettiController confettiController;
 
   /// The [maxBlastForce] and [minBlastForce] will determine the maximum and
-  /// minimum blast force applied to  a particle within it's first 5 frames of
-  /// life. The default [maxBlastForce] is set to `20`
+  /// minimum blast force applied to a particle within its first 5 frames of life
+  /// at 60 fps, which is 1/12 s at any frame rate. The default [maxBlastForce] is set to `20`
   final double maxBlastForce;
 
   /// The [maxBlastForce] and [minBlastForce] will determine the maximum and
-  /// minimum blast force applied to a particle within it's first 5 frames of
-  /// life. The default [minBlastForce] is set to `5`
+  /// minimum blast force applied to a particle within its first 5 frames of life
+  /// at 60 fps, which is 1/12 s at any frame rate. The default [minBlastForce] is set to `5`
   final double minBlastForce;
 
   /// {@macro blast_directionality}
@@ -86,7 +87,7 @@ class ConfettiWidget extends StatefulWidget {
 
   /// The [emissionFrequency] should be a value between 0 and 1.
   /// The higher the value the higher the likelihood that particles will be
-  /// emitted on a single frame.
+  /// emitted within a 60th of a second, whatever the frame rate.
   ///
   /// Default is set to `0.02` (2% chance).
   final double emissionFrequency;
@@ -137,8 +138,8 @@ class ConfettiWidget extends StatefulWidget {
   final Size? canvas;
 
   /// If `true` new particles will not be created if the FPS is lower
-  /// than 60. Default is `true`, set to `false` to ensure particles are always
-  /// created, regardless of frame rate.
+  /// than 60 (with some leeway, below 48). Default is `true`, set to `false`
+  /// to ensure particles are always created, regardless of frame rate.
   final bool pauseEmissionOnLowFrameRate;
 
   /// Child widget to display
@@ -221,24 +222,27 @@ class _ConfettiWidgetState extends State<ConfettiWidget>
     }
   }
 
-  late var lastTime = DateTime.now().millisecondsSinceEpoch;
+  /// The time of the frame the particles were last moved in; null before a
+  /// burst's first.
+  Duration? _lastFrame;
 
   void _animationListener() {
     if (_particleSystem.particleSystemStatus == ParticleSystemStatus.finished) {
       _animController.stop();
       return;
     }
-    final currentTime = DateTime.now().millisecondsSinceEpoch;
-    final deltaTime = (currentTime - lastTime) / 1000;
+    // The frame's own time, not the clock's: frames come as evenly as they are
+    // shown, and tests can move it on.
+    final frame = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final deltaTime = (frame - (_lastFrame ?? frame)).inMicroseconds /
+        Duration.microsecondsPerSecond;
+    _lastFrame = frame;
 
-    lastTime = currentTime;
-
-    if (deltaTime > kLowLimit) {
-      _particleSystem.update(kLowLimit,
-          pauseEmission: widget.pauseEmissionOnLowFrameRate);
-    } else {
-      _particleSystem.update(deltaTime);
-    }
+    _particleSystem.update(
+      min(deltaTime, kMaxFrame),
+      pauseEmission:
+          widget.pauseEmissionOnLowFrameRate && deltaTime > kLowLimit * 1.25,
+    );
 
     widget.confettiController.particleStatsCallback?.call(
       ParticleStats(
@@ -279,6 +283,7 @@ class _ConfettiWidgetState extends State<ConfettiWidget>
     if (mounted) {
       _setScreenSize();
       _setEmitterPosition();
+      if (!_animController.isAnimating) _lastFrame = null;
       _animController.forward(from: 0);
     }
   }
